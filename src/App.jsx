@@ -147,14 +147,16 @@ export default function App() {
           </div>
           <p className="fine mode-note">
             {mode === 'driver'
-              ? 'You press the pedal; the engine computer chooses safe fuel and air, as in a real car.'
+              ? engine.strokes === 2
+                ? 'You twist the throttle; the carburettor meters in petrol to match the air, as on a real bike.'
+                : 'You press the pedal; the engine computer chooses safe fuel and air, as in a real car.'
               : 'The computer is switched off. Set fuel and air to anything you like, including mixtures that will not burn.'}
           </p>
 
           <Slider label="Engine speed" unit="rpm" value={rpm} min={engine.rpmMin} max={engine.rpmMax} step={engine.rpmStep}
             onChange={setRpm} kind="rpm" mark={engine.redline} hint={`Idle ${fmt(engine.idle)} · redline ${fmt(engine.redline)}`} />
           {mode === 'driver' && (
-            <Slider label="Accelerator pedal" unit="%" value={Math.round(throttle * 100)} min={0} max={100} step={1}
+            <Slider label={engine.strokes === 2 ? 'Throttle' : 'Accelerator pedal'} unit="%" value={Math.round(throttle * 100)} min={0} max={100} step={1}
               onChange={(v) => setThrottle(v / 100)} kind="pedal" />
           )}
           <Slider label="Fuel flow" unit="kg/h" digits={1} value={fuel} min={0} max={engine.fuelMax} step={engine.fuelMax / 260}
@@ -171,10 +173,10 @@ export default function App() {
           <div className="spec">
             <p>{engine.blurb}</p>
             <dl>
-              <div><dt>Capacity</dt><dd>{engine.displacement.toFixed(1)} L</dd></div>
+              <div><dt>Capacity</dt><dd>{engine.displacement < 0.5 ? `${Math.round(engine.displacement * 1000)} cc` : `${engine.displacement.toFixed(1)} L`}</dd></div>
               <div><dt>Cylinders</dt><dd>{engine.cylinders}</dd></div>
               <div><dt>Ignition</dt><dd>{diesel ? 'Compression' : 'Spark'}</dd></div>
-              <div><dt>Fuel</dt><dd>{diesel ? 'Diesel' : 'Petrol'}</dd></div>
+              <div><dt>Fuel</dt><dd>{engine.fuelLabel ?? (diesel ? 'Diesel' : 'Petrol')}</dd></div>
             </dl>
           </div>
         </section>
@@ -229,10 +231,10 @@ export default function App() {
         <section className="panel exhaust">
           <h2><span>Fig. 5</span>Out of the tailpipe</h2>
           <div className="meters">
-            <Meter label="Soot" value={r.emissions.soot} note="Black smoke: fuel that ran out of oxygen mid-burn." />
+            <Meter label="Soot" value={r.emissions.soot} note={engine.oilSmoke ? 'Smoke from fuel short of oxygen, plus blue haze from the burnt two-stroke oil.' : 'Black smoke: fuel that ran out of oxygen mid-burn.'} />
             <Meter label="Nitrogen oxides (NOx)" value={r.emissions.nox} note="Formed when combustion is hot with oxygen to spare." />
             <Meter label="Carbon monoxide" value={r.emissions.co} note="Half-burnt fuel from a rich mixture." />
-            <Meter label="Unburnt fuel" value={r.emissions.hc} note="Fuel that never caught fire at all." />
+            <Meter label="Unburnt fuel" value={r.emissions.hc} note={engine.strokes === 2 ? 'Fuel that never caught fire, mostly fresh mixture escaping out of the exhaust port.' : 'Fuel that never caught fire at all.'} />
           </div>
           <p className="fine">Relative levels leaving the cylinder, before any catalytic converter or particulate filter cleans them up.</p>
         </section>

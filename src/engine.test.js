@@ -20,5 +20,5 @@ for (const e of Object.values(ENGINES)) {
 console.log(peaks);
 assert(peaks.diesel[0] > 95 && peaks.diesel[0] < 125);
 assert(peaks.f1[0] > 560 && peaks.f1[0] < 660);
-assert(peaks.eco[0] > 65 && peaks.eco[0] < 95);
+assert(peaks.twostroke[0] > 17 && peaks.twostroke[0] < 28);
 console.log('ok');

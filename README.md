@@ -2,7 +2,7 @@
 
 An interactive test bench for exploring how RPM, fuel flow and air flow affect a combustion engine.
 
-Three engines: a 2.0 L turbo diesel, a 1.6 L V6 turbo-hybrid Formula One power unit and a 1.0 L economy petrol.
+Three engines: a 2.0 L turbo diesel, a 1.6 L V6 turbo-hybrid Formula One power unit and a 125 cc single-cylinder two-stroke.
 
 ```bash
 npm install

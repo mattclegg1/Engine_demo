@@ -89,47 +89,57 @@ export const ENGINES = {
     mguKMax: 120,
     defaults: { rpm: 11000, throttle: 1 },
   },
-  eco: {
-    id: 'eco',
-    name: '1.0 L Economy Petrol',
-    short: 'City Car',
-    tag: 'Inline-3 turbo · spark ignition',
+  twostroke: {
+    id: 'twostroke',
+    name: '125 cc Two-Stroke Single',
+    short: 'Dirt Bike',
+    tag: 'Single cylinder · two-stroke · spark ignition',
     blurb:
-      'A small three-cylinder built for low fuel bills. A throttle controls the air, and the computer adds just enough petrol to match it almost exactly, so the catalytic converter can clean up the exhaust.',
+      'One cylinder, no valves and a power stroke every revolution. The piston itself opens and closes ports in the cylinder wall, and a tuned exhaust pipe rams extra charge back in at high revs. Light and punchy, but some fresh mixture always escapes straight out of the exhaust.',
     ignition: 'si',
-    displacement: 1.0,
-    cylinders: 3,
+    strokes: 2,
+    fuelLabel: 'Petrol + oil',
+    displacement: 0.125,
+    cylinders: 1,
     stoich: 14.7,
     lhv: 44,
-    idle: 850,
-    redline: 6500,
-    rpmMin: 700,
-    rpmMax: 7000,
+    idle: 1500,
+    redline: 12000,
+    rpmMin: 1200,
+    rpmMax: 13000,
     rpmStep: 50,
-    fuelMax: 26,
-    airMax: 340,
-    etaPeak: 0.385,
-    heatLoss: 0.27,
-    rhoPerBar: 1.1,
-    fmep: [0.7, 0.12, 0.02],
+    fuelMax: 14,
+    airMax: 160,
+    etaPeak: 0.4,
+    heatLoss: 0.3,
+    rhoPerBar: 1.18, // no intercooler, no boost: ambient air
+    fmep: [0.6, 0.1, 0.01],
     effTable: [[0.5, 0], [0.6, 0.45], [0.8, 0.8], [0.9, 0.915], [1.0, 0.97], [1.1, 1], [1.3, 0.97], [1.45, 0.85], [1.6, 0.4], [1.7, 0]],
-    veTable: [[850, 0.8], [2500, 0.92], [5000, 0.92], [7000, 0.82]],
-    mapTable: [[850, 1.0], [1300, 1.5], [1700, 1.9], [4500, 1.9], [5500, 1.75], [6500, 1.5], [7000, 1.4]],
-    revEff: [[850, 0.88], [2000, 0.97], [3500, 1], [5500, 0.97], [7000, 0.9]],
-    peakTorque: 172,
-    egtLimit: 980,
-    knockFactor: 1,
-    lambdaIdeal: [0.97, 1.03],
+    // delivery ratio: the expansion chamber pushes it above 1 in its narrow "powerband"
+    veTable: [[1200, 0.5], [4000, 0.58], [7000, 0.75], [9000, 1.02], [10000, 1.15], [11000, 1.1], [12000, 0.92], [13000, 0.75]],
+    mapTable: [[1200, 1], [13000, 1]],
+    revEff: [[1200, 0.85], [4000, 0.93], [8000, 1], [11000, 1], [13000, 0.92]],
+    // share of the fresh charge that stays in the cylinder rather than escaping out of the exhaust port
+    trapTable: [[1200, 0.6], [5000, 0.66], [8000, 0.72], [10000, 0.8], [11500, 0.76], [13000, 0.68]],
+    peakTorque: 20,
+    egtLimit: 1000,
+    knockFactor: 0.8,
+    lambdaIdeal: [0.84, 1.0],
     lambdaScale: [0.4, 2],
-    defaults: { rpm: 2500, throttle: 0.45 },
+    ecuLambda: [0.95, 0.86], // a carburettor runs a little rich, and richer still at full throttle
+    oilSmoke: 14,
+    defaults: { rpm: 9000, throttle: 0.7 },
   },
 };
 
-export const ENGINE_ORDER = ['diesel', 'f1', 'eco'];
+export const ENGINE_ORDER = ['diesel', 'f1', 'twostroke'];
+
+/** Power strokes per crankshaft revolution, per cylinder: 1 for a two-stroke, 0.5 for a four-stroke. */
+export const firesPerRev = (e) => 2 / (e.strokes ?? 4);
 
 /** Air the engine can swallow (kg/h) at a given speed and manifold pressure (bar abs). */
 export function airCapacity(e, rpm, map) {
-  return (e.displacement / 1000) * (rpm / 2) * 60 * map * e.rhoPerBar * interp(e.veTable, rpm);
+  return (e.displacement / 1000) * rpm * firesPerRev(e) * 60 * map * e.rhoPerBar * interp(e.veTable, rpm);
 }
 
 export const maxMap = (e, rpm) => interp(e.mapTable, rpm);
@@ -137,7 +147,7 @@ export const maxMap = (e, rpm) => interp(e.mapTable, rpm);
 function frictionKW(e, rpm) {
   const n = rpm / 1000;
   const bar = e.fmep[0] + e.fmep[1] * n + e.fmep[2] * n * n;
-  return (bar * 100 * (e.displacement / 1000) * rpm) / 120;
+  return (bar * 100 * (e.displacement / 1000) * rpm * firesPerRev(e)) / 60;
 }
 
 const KNOCK_LAMBDA = [[0.8, 0.75], [0.9, 0.8], [1.0, 1.0], [1.1, 1.1], [1.3, 1.0], [1.5, 0.8]];
@@ -157,10 +167,13 @@ export function simulate(e, rpm, fuel, airReq, mguK = 0) {
   const rel = fuel > 0 && air > 0 ? interp(e.effTable, lambda) : 0;
   const etaI = e.etaPeak * rel * interp(e.revEff, rpm);
   const fuelKW = (fuel / 3600) * e.lhv * 1000;
-  const indicated = fuelKW * etaI;
+  // Two-strokes lose part of the fresh charge straight out of the exhaust port while scavenging.
+  const trap = e.trapTable ? interp(e.trapTable, rpm) : 1;
+  const burnKW = fuelKW * trap;
+  const indicated = burnKW * etaI;
   const friction = frictionKW(e, rpm);
   const pumping =
-    e.ignition === 'si' ? (Math.max(0, 1 - map) * 100 * (e.displacement / 1000) * rpm) / 120 : 0;
+    e.ignition === 'si' ? (Math.max(0, 1 - map) * 100 * (e.displacement / 1000) * rpm * firesPerRev(e)) / 60 : 0;
   const icePower = indicated - friction - pumping;
   const power = icePower + mguK;
   const omega = (rpm * 2 * Math.PI) / 60;
@@ -181,7 +194,7 @@ export function simulate(e, rpm, fuel, airReq, mguK = 0) {
   const burnFrac = burning ? Math.min(1, lambda) * Math.min(1, rel / 0.5) : 0;
   let egt = 40;
   if (air + fuel > 0 && burning) {
-    const heat = fuelKW * Math.max(0, burnFrac * (1 - e.heatLoss) - etaI); // kW
+    const heat = burnKW * Math.max(0, burnFrac * (1 - e.heatLoss) - etaI); // kW
     egt = 40 + (heat * 3600) / ((air + fuel) * 1.15);
   }
 
@@ -190,9 +203,9 @@ export function simulate(e, rpm, fuel, airReq, mguK = 0) {
   const bell = (x, mu, w) => Math.exp(-(((x - mu) / w) ** 2));
   const emissions = burning || misfire
     ? {
-        soot: 100 * (si ? clamp((0.85 - lambda) / 0.3) : clamp((1.55 - lambda) / 0.65) ** 0.8) * (misfire ? 0.3 : 1),
+        soot: Math.min(100, 100 * (si ? clamp((0.85 - lambda) / 0.3) : clamp((1.55 - lambda) / 0.65) ** 0.8) * (misfire ? 0.3 : 1) + (e.oilSmoke ?? 0)),
         co: 100 * clamp((1.03 - lambda) / 0.35),
-        hc: misfire ? 100 : 100 * clamp((0.85 - rel) / 0.85),
+        hc: misfire ? 100 : 100 * clamp((0.85 - rel) / 0.85 + 1.6 * (1 - trap)),
         nox: burning
           ? 100 * (si ? bell(lambda, 1.1, 0.17) : bell(lambda, 1.5, 0.75)) * (0.25 + 0.75 * load ** 0.7)
           : 0,
@@ -208,7 +221,7 @@ export function simulate(e, rpm, fuel, airReq, mguK = 0) {
       : 0;
 
   return {
-    rpm, fuel, air, airReq, airLimited, cap, map, lambda, afr,
+    rpm, fuel, air, airReq, airLimited, cap, map, lambda, afr, trap,
     fuelKW, indicated, friction, pumping, icePower, power, torque, iceTorque, mguK,
     efficiency, egt, load, mixture, misfire, noFuel, burning, emissions,
     knock: knockIndex > 1.2,
@@ -253,9 +266,11 @@ export function ecu(e, rpm, throttle) {
   }
 
   // Petrol: the throttle sets the air, fuel follows at lambda 1 (slightly rich at full load).
+  // A two-stroke's carburettor does the same job mechanically, a little richer.
   const map = 0.25 + th * (mMax - 0.25);
   const air = airCapacity(e, rpm, map);
-  const target = 1 - 0.1 * clamp((th - 0.7) / 0.2);
+  const [part, full] = e.ecuLambda ?? [1, 0.9];
+  const target = part - (part - full) * clamp((th - 0.7) / 0.2);
   const fuel = overrun ? 0 : air / (e.stoich * target);
   return { fuel, air };
 }
@@ -309,12 +324,17 @@ export function explain(e, r, mode) {
         ? 'Plenty of excess air for the injected fuel: clean, complete combustion.'
         : e.id === 'f1'
           ? 'Lean and heavily boosted: every drop of the rationed fuel is burned with air to spare. This is how F1 engines pass 50% efficiency.'
-          : 'Air and fuel are almost perfectly matched (about 14.7 parts air to 1 part petrol), which is what the catalytic converter needs.',
+          : e.strokes === 2
+            ? 'Slightly rich, the way two-strokes like it. The spare petrol, and the oil mixed into it, help cool a piston that has no oil sump underneath to cool it.'
+            : 'Air and fuel are almost perfectly matched (about 14.7 parts air to 1 part petrol), which is what the catalytic converter needs.',
     });
   }
 
+  if (e.strokes === 2 && r.burning) {
+    out.push({ tone: 'info', title: 'Fresh mixture escaping', text: `While the transfer and exhaust ports are both open, about ${Math.round((1 - r.trap) * 100)}% of the incoming mixture flows straight out of the exhaust without ever being burned. That is the two-stroke's big weakness for fuel use and emissions.` });
+  }
   if (r.airLimited && mode === 'direct') {
-    out.push({ tone: 'info', title: 'Air limited by RPM', text: `At ${Math.round(r.rpm)} rpm the engine can only swallow about ${Math.round(r.cap)} kg/h, even with the turbo at full boost. Each cylinder has a fixed volume, so more air needs more revs or more boost.` });
+    out.push({ tone: 'info', title: 'Air limited by RPM', text: `At ${Math.round(r.rpm)} rpm the engine can only swallow about ${Math.round(r.cap)} kg/h${e.mapTable.some((p) => p[1] > 1.05) ? ', even with the turbo at full boost' : ''}. Each cylinder has a fixed volume, so more air needs more revs${e.mapTable.some((p) => p[1] > 1.05) ? ' or more boost' : ''}.` });
   }
   if (r.burning && r.stalling) {
     out.push({ tone: 'warn', title: 'Not enough to keep running', text: `Combustion makes ${r.indicated.toFixed(1)} kW but friction${r.pumping > 0.2 ? ' and pumping air past the throttle' : ''} eat ${(r.friction + r.pumping).toFixed(1)} kW. Left alone, the engine would slow down.` });

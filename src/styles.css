@@ -113,6 +113,7 @@ p { margin: 0; }
 .cyl .port { fill: var(--paper-2); stroke: var(--ink); stroke-width: 1.5; }
 .cyl .valve path { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; fill: none; }
 .cyl .plug { fill: var(--ink); }
+.cyl .reed { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
 .cyl .spark { fill: #ffd23a; stroke: var(--ink); stroke-width: 1; }
 .cyl .spark.dud { fill: none; stroke-dasharray: 2 2; }
 .cyl .spray { stroke: var(--fuel); stroke-width: 2; stroke-dasharray: 3 2; stroke-linecap: round; }
